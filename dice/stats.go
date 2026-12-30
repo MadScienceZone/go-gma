@@ -5,19 +5,28 @@ import (
 	"slices"
 )
 
-// ResultStats summarizes the visible, valid results of a die-roll request.
+// ResultStats summarizes statistics about a collection of multiple die rolls.
+// This does not include the results themselves, but rather the characteristics
+// of the overall dataset itself--the total of all the rolls if they were to
+// be added together, how many rolls there were in the set, the average roll, etc.
 type ResultStats struct {
 	N      int     // Number of results included.
 	Mean   float64 // Arithmetic mean.
-	Median float64
+	Median float64 // Median value (middle value if odd number, or mean of middle two if even number).
 	Mode   []int   // All values tied for the highest frequency, in ascending order.
 	StdDev float64 // Sample standard deviation (divisor N-1).
-	Sum    int64
+	Sum    int64   // Sum of all roll results.
 }
 
-// CalculateStats summarizes the results returned by Roll or DieRoller.DoRoll.
-// It ignores invalid and suppressed results and returns nil if fewer than
-// two results remain. It does not modify the input.
+// CalculateStats analyzes the slice of StructuredResult values returned by a call such
+// as Roll or Dieroller.DoRoll, and returns a pointer to a ResultStats structure with a set
+// of statistics characterizing that result dataset as a collection. Using this data, you
+// can easily take die-roll averages and add together multiple rolls, both common use cases
+// in table-top gaming, among other analyses you may desire.
+//
+// Any invalid or suppressed results in the set are ignored.
+// Since meaningful statistical results can't be gleaned with sample sizes less than 2,
+// result sets smaller than that will not be analyzed, and nil will be returned instead.
 func CalculateStats(results []StructuredResult) *ResultStats {
 	if len(results) < 2 {
 		return nil
