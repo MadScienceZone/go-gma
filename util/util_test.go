@@ -3,14 +3,14 @@
 #  __                                                                                  #
 # /__ _                                                                                #
 # \_|(_)                                                                               #
-#  _______  _______  _______             _______     ______    _____      _______      #
-# (  ____ \(       )(  ___  ) Game      (  ____ \   / ___  \  / ___ \    (  __   )     #
-# | (    \/| () () || (   ) | Master's  | (    \/   \/   \  \( (   ) )   | (  )  |     #
-# | |      | || || || (___) | Assistant | (____        ___) /( (___) |   | | /   |     #
-# | | ____ | |(_)| ||  ___  | (Go Port) (_____ \      (___ (  \____  |   | (/ /) |     #
-# | | \_  )| |   | || (   ) |                 ) )         ) \      ) |   |   / | |     #
-# | (___) || )   ( || )   ( |           /\____) ) _ /\___/  //\____) ) _ |  (__) |     #
-# (_______)|/     \||/     \|           \______/ (_)\______/ \______/ (_)(_______)     #
+#  _______  _______  _______             _______        ___    _______     _______     #
+# (  ____ \(       )(  ___  ) Game      (  ____ \      /   )  (  __   )   (  __   )    #
+# | (    \/| () () || (   ) | Master's  | (    \/     / /) |  | (  )  |   | (  )  |    #
+# | |      | || || || (___) | Assistant | (____      / (_) (_ | | /   |   | | /   |    #
+# | | ____ | |(_)| ||  ___  | (Go Port) (_____ \    (____   _)| (/ /) |   | (/ /) |    #
+# | | \_  )| |   | || (   ) |                 ) )        ) (  |   / | |   |   / | |    #
+# | (___) || )   ( || )   ( |           /\____) ) _      | |  |  (__) | _ |  (__) |    #
+# (_______)|/     \||/     \|           \______/ (_)     (_)  (_______)(_)(_______)    #
 #                                                                                      #
 ########################################################################################
 */
@@ -24,6 +24,26 @@ package util
 import (
 	"testing"
 )
+
+func TestFilterOutSRD(t *testing.T) {
+	for _, test := range []struct {
+		srd, local, skip bool
+	}{
+		{false, true, false},
+		{false, false, true},
+		{true, true, true},
+		{true, false, false},
+	} {
+		for _, debug := range []DebugFlags{0, DebugMisc} {
+			prefs := CorePreferences{TypeBits: TypeLanguage, SRD: test.srd, DebugBits: debug}
+			got := filterOut(&prefs, TypeLanguage, "language", "Common", "Common", test.local)
+			if got != test.skip {
+				t.Errorf("SRD=%v IsLocal=%v DebugBits=%v: filterOut() = %v, want %v",
+					test.srd, test.local, debug, got, test.skip)
+			}
+		}
+	}
+}
 
 func TestHexDump(t *testing.T) {
 	type testcase struct {
@@ -149,7 +169,7 @@ func TestVersions(t *testing.T) {
 	}
 }
 
-// @[00]@| Go-GMA 5.39.0
+// @[00]@| Go-GMA 5.40.0
 // @[01]@|
 // @[10]@| Overall GMA package Copyright © 1992–2026 by Steven L. Willoughby (AKA MadScienceZone)
 // @[11]@| steve@madscience.zone (previously AKA Software Alchemy),

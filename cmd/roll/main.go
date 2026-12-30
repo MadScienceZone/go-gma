@@ -3,14 +3,14 @@
 #  __                                                                                  #
 # /__ _                                                                                #
 # \_|(_)                                                                               #
-#  _______  _______  _______             _______     ______    _____      _______      #
-# (  ____ \(       )(  ___  ) Game      (  ____ \   / ___  \  / ___ \    (  __   )     #
-# | (    \/| () () || (   ) | Master's  | (    \/   \/   \  \( (   ) )   | (  )  |     #
-# | |      | || || || (___) | Assistant | (____        ___) /( (___) |   | | /   |     #
-# | | ____ | |(_)| ||  ___  | (Go Port) (_____ \      (___ (  \____  |   | (/ /) |     #
-# | | \_  )| |   | || (   ) |                 ) )         ) \      ) |   |   / | |     #
-# | (___) || )   ( || )   ( |           /\____) ) _ /\___/  //\____) ) _ |  (__) |     #
-# (_______)|/     \||/     \|           \______/ (_)\______/ \______/ (_)(_______)     #
+#  _______  _______  _______             _______        ___    _______     _______     #
+# (  ____ \(       )(  ___  ) Game      (  ____ \      /   )  (  __   )   (  __   )    #
+# | (    \/| () () || (   ) | Master's  | (    \/     / /) |  | (  )  |   | (  )  |    #
+# | |      | || || || (___) | Assistant | (____      / (_) (_ | | /   |   | | /   |    #
+# | | ____ | |(_)| ||  ___  | (Go Port) (_____ \    (____   _)| (/ /) |   | (/ /) |    #
+# | | \_  )| |   | || (   ) |                 ) )        ) (  |   / | |   |   / | |    #
+# | (___) || )   ( || )   ( |           /\____) ) _      | |  |  (__) | _ |  (__) |    #
+# (_______)|/     \||/     \|           \______/ (_)     (_)  (_______)(_)(_______)    #
 #                                                                                      #
 ########################################################################################
 #
@@ -75,16 +75,14 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"math"
 	"os"
-	"slices"
 	"strings"
 
 	"github.com/MadScienceZone/go-gma/v5/dice"
 	"github.com/MadScienceZone/go-gma/v5/text"
 )
 
-const GoVersionNumber="5.39.0" //@@##@@
+const GoVersionNumber="5.40.0" //@@##@@
 
 func main() {
 	var err error
@@ -148,8 +146,8 @@ func main() {
 			r := ReportedResultSet{
 				Title:   title,
 				Results: results,
+				Stats:   dice.CalculateStats(results),
 			}
-			r.CalculateStats()
 			report.AddResult(r)
 		}
 
@@ -180,8 +178,8 @@ func main() {
 					r := ReportedResultSet{
 						Title:   title,
 						Results: results,
+						Stats:   dice.CalculateStats(results),
 					}
-					r.CalculateStats()
 					r.WriteText(os.Stdout)
 				}
 			}
@@ -197,104 +195,18 @@ type ReportedData struct {
 	Seed      int64 `json:",omitempty"`
 }
 
-// ResultStats provides statistics about the data set.
-type ResultStats struct {
-	N      int     // population size
-	Mean   float64 // population mean (μ=Σ/N)
-	Median float64 // median value
-	Mode   []int   // population mode(s)
-	StdDev float64 // standard deviation (σ=(sqrt(Σ((Xi-μ)**2))/(N-1)))
-	Sum    int64   // sum of all values (Σ)
-}
-
 // ReportedResultSet describes the result of a single die-roll request.
 // This may involve multiple die rolls, depending on the options included, and each of those
 // may involve multiple dice being rolled.
 type ReportedResultSet struct {
 	Title   string `json:",omitempty"`
 	Results []dice.StructuredResult
-	Stats   *ResultStats `json:",omitempty"`
+	Stats   *dice.ResultStats `json:",omitempty"`
 }
 
 // AddResult adds a new result set to the output data.
 func (rd *ReportedData) AddResult(r ReportedResultSet) {
 	rd.ResultSet = append(rd.ResultSet, r)
-}
-
-// CalculateStats generates the ResultStats for a given result set,
-// assign it to the receiver's Stats struct member. If there is only
-// a single value, there's not much point so we leave Stats with a nil
-// value in that case.
-func (rs *ReportedResultSet) CalculateStats() {
-	if len(rs.Results) < 2 {
-		rs.Stats = nil
-		return
-	}
-
-	// We only get this far if we have 2 or more values and thus
-	// the stats become non-trivial. Note that the code below
-	// this point ASSUMES there are more than 1 element in the
-	// Results slice.
-
-	rs.Stats = &ResultStats{
-		N: len(rs.Results),
-	}
-	data := make([]int, 0, rs.Stats.N)
-	for _, res := range rs.Results {
-		if res.InvalidRequest || res.ResultSuppressed {
-			rs.Stats.N--
-			continue
-		}
-
-		data = append(data, res.Result)
-		rs.Stats.Sum += int64(res.Result)
-	}
-
-	// we may have started with 2+ elements but if enough were
-	// invalid/hidden we may still not have enough to do anything with.
-	if rs.Stats.N < 2 {
-		rs.Stats = nil
-		return
-	}
-
-	slices.Sort(data)
-	rs.Stats.Mean = float64(rs.Stats.Sum) / float64(rs.Stats.N)
-
-	var v float64
-	var cur, count, largest_count int
-
-	setMode := func() {
-		if count == largest_count {
-			rs.Stats.Mode = append(rs.Stats.Mode, cur)
-		} else if count > largest_count {
-			rs.Stats.Mode = append(rs.Stats.Mode[:0], cur)
-			largest_count = count
-		}
-	}
-
-	for i, x := range data {
-		v += math.Pow((float64(x) - rs.Stats.Mean), 2)
-		if i == 0 {
-			// nothing collected yet
-			cur = x
-			count = 1
-		} else if cur != x {
-			// hit a new value in the list. See what to do about the value we were tracking
-			setMode()
-			cur = x
-			count = 1
-		} else {
-			count++
-		}
-	}
-	setMode()
-	rs.Stats.StdDev = math.Sqrt(v / float64(rs.Stats.N-1))
-
-	if rs.Stats.N%2 == 0 {
-		rs.Stats.Median = float64(data[rs.Stats.N/2]+data[rs.Stats.N/2-1]) / 2.0
-	} else {
-		rs.Stats.Median = float64(data[rs.Stats.N/2])
-	}
 }
 
 // WriteJSON outputs reported data in JSON format to the designated output device.
