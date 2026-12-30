@@ -559,8 +559,8 @@ func filterOut(prefs *CorePreferences, entryType TypeFilter, entryTypeName, entr
 	if isLocal == prefs.SRD {
 		if (prefs.DebugBits & DebugMisc) != 0 {
 			log.Printf("skipping %s %s because -srd=%v", entryTypeName, entryName, prefs.SRD)
-			return true
 		}
+		return true
 	}
 
 	if (prefs.TypeBits & entryType) == 0 {

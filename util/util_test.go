@@ -25,6 +25,26 @@ import (
 	"testing"
 )
 
+func TestFilterOutSRD(t *testing.T) {
+	for _, test := range []struct {
+		srd, local, skip bool
+	}{
+		{false, true, false},
+		{false, false, true},
+		{true, true, true},
+		{true, false, false},
+	} {
+		for _, debug := range []DebugFlags{0, DebugMisc} {
+			prefs := CorePreferences{TypeBits: TypeLanguage, SRD: test.srd, DebugBits: debug}
+			got := filterOut(&prefs, TypeLanguage, "language", "Common", "Common", test.local)
+			if got != test.skip {
+				t.Errorf("SRD=%v IsLocal=%v DebugBits=%v: filterOut() = %v, want %v",
+					test.srd, test.local, debug, got, test.skip)
+			}
+		}
+	}
+}
+
 func TestHexDump(t *testing.T) {
 	type testcase struct {
 		in    []byte
