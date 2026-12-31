@@ -565,8 +565,10 @@ func (a *Application) newClientAuthenticator(user string) (*auth.Authenticator, 
 		if ok {
 			cauth.SetSecret(personalPass)
 			a.Debugf(DebugAuth, "using personal password for %s", user)
-		} else {
+		} else if len(a.clientAuth.groupPassword) > 0 {
 			a.Debugf(DebugAuth, "no personal password found for %s, using group password", user)
+		} else {
+			a.Debugf(DebugAuth, "no personal password found for %s, and common player password is disabled", user)
 		}
 	}
 
@@ -597,19 +599,27 @@ func (a *Application) refreshAuthenticator() error {
 		}
 	}()
 
-	a.clientAuth.groupPassword = []byte{}
-	a.clientAuth.gmPassword = []byte{}
-	a.clientAuth.personalPasswords = make(map[string][]byte)
+	groupPassword := []byte{}
+	gmPassword := []byte{}
+	personalPasswords := make(map[string][]byte)
 
 	scanner := bufio.NewScanner(fp)
 	if scanner.Scan() {
-		// first line is the group password
-		a.clientAuth.groupPassword = scanner.Bytes()
-		a.Debug(DebugInit, "set group password")
+		// first line is the group password (empty line disables common player password)
+		groupPassword = []byte(scanner.Text())
+		if len(groupPassword) > 0 {
+			a.Debug(DebugInit, "set group password")
+		} else {
+			a.Debug(DebugInit, "common player password disabled")
+		}
 		if scanner.Scan() {
-			// next line, if any, is the gm-specific password
-			a.clientAuth.gmPassword = scanner.Bytes()
-			a.Debug(DebugInit, "set GM password")
+			// next line, if any, is the gm-specific password (empty line disables GM password)
+			gmPassword = []byte(scanner.Text())
+			if len(gmPassword) > 0 {
+				a.Debug(DebugInit, "set GM password")
+			} else {
+				a.Debug(DebugInit, "GM password disabled")
+			}
 
 			// following lines are <user>:<password> for individual passwords
 			line := 3
@@ -618,7 +628,7 @@ func (a *Application) refreshAuthenticator() error {
 				if len(pp) != 2 {
 					a.Logf("WARNING: %s, line %d: ignoring personal password: missing delimiter", a.PasswordFile, line)
 				} else {
-					a.clientAuth.personalPasswords[pp[0]] = []byte(pp[1])
+					personalPasswords[pp[0]] = []byte(pp[1])
 					a.Debugf(DebugInit, "set personal password for %s", pp[0])
 				}
 				line++
@@ -628,6 +638,23 @@ func (a *Application) refreshAuthenticator() error {
 	if err := scanner.Err(); err != nil {
 		a.Logf("error reading %s: %v", a.PasswordFile, err)
 		return err
+	}
+
+	a.clientAuth.groupPassword = groupPassword
+	a.clientAuth.gmPassword = gmPassword
+	a.clientAuth.personalPasswords = personalPasswords
+
+	hasAnyPassword := len(groupPassword) > 0 || len(gmPassword) > 0
+	if !hasAnyPassword {
+		for _, secret := range personalPasswords {
+			if len(secret) > 0 {
+				hasAnyPassword = true
+				break
+			}
+		}
+	}
+	if !hasAnyPassword {
+		a.Logf("WARNING: %s contains no passwords; all client authentication attempts will be denied", a.PasswordFile)
 	}
 
 	return nil

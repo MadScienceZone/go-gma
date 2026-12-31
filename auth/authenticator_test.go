@@ -22,6 +22,7 @@
 package auth
 
 import (
+	"errors"
 	"testing"
 )
 
@@ -453,6 +454,117 @@ func TestAuthenticator(t *testing.T) {
 			t.Errorf("iteration %d, got %v result, expected %v", i, r, test.Valid)
 		}
 	}
+}
+
+func TestValidateResponseOptionalSecrets(t *testing.T) {
+	computeResponse := func(t *testing.T, secret []byte, challenge []byte, iterations int) []byte {
+		t.Helper()
+		client := NewClientAuthenticator("tester", secret, "unit-test")
+		resp, err := client.AcceptChallengeBytesWithIterations(challenge, iterations)
+		if err != nil {
+			t.Fatalf("AcceptChallengeBytesWithIterations failed: %v", err)
+		}
+		return resp
+	}
+
+	t.Run("common password disabled with GM password configured", func(t *testing.T) {
+		a := Authenticator{
+			GmSecret: []byte("gm-secret"),
+		}
+		challenge, iterations, err := a.GenerateChallengeBytesWithIterations()
+		if err != nil {
+			t.Fatalf("GenerateChallengeBytesWithIterations failed: %v", err)
+		}
+
+		gmResp := computeResponse(t, []byte("gm-secret"), challenge, iterations)
+		ok, err := a.ValidateResponseBytes(gmResp)
+		if err != nil {
+			t.Fatalf("expected nil error for GM login with disabled common password, got %v", err)
+		}
+		if !ok || !a.GmMode {
+			t.Errorf("expected GM login ok=true, GmMode=true; got ok=%v, GmMode=%v", ok, a.GmMode)
+		}
+
+		wrongResp := computeResponse(t, []byte("not-gm-secret"), challenge, iterations)
+		ok, err = a.ValidateResponseBytes(wrongResp)
+		if err != nil {
+			t.Fatalf("expected nil error for rejected non-GM login, got %v", err)
+		}
+		if ok || a.GmMode {
+			t.Errorf("expected rejected login ok=false, GmMode=false; got ok=%v, GmMode=%v", ok, a.GmMode)
+		}
+	})
+
+	t.Run("common password disabled with personal password via SetSecret", func(t *testing.T) {
+		a := Authenticator{
+			GmSecret: []byte("gm-secret"),
+		}
+		challenge, iterations, err := a.GenerateChallengeBytesWithIterations()
+		if err != nil {
+			t.Fatalf("GenerateChallengeBytesWithIterations failed: %v", err)
+		}
+		a.SetSecret([]byte("alice-secret"))
+
+		aliceResp := computeResponse(t, []byte("alice-secret"), challenge, iterations)
+		ok, err := a.ValidateResponseBytes(aliceResp)
+		if err != nil {
+			t.Fatalf("expected nil error for personal password login, got %v", err)
+		}
+		if !ok || a.GmMode {
+			t.Errorf("expected personal login ok=true, GmMode=false; got ok=%v, GmMode=%v", ok, a.GmMode)
+		}
+
+		gmResp := computeResponse(t, []byte("gm-secret"), challenge, iterations)
+		ok, err = a.ValidateResponseBytes(gmResp)
+		if err != nil {
+			t.Fatalf("expected nil error when checking GM password against personal-secret authenticator, got %v", err)
+		}
+		if ok || a.GmMode {
+			t.Errorf("expected GM password rejected after SetSecret; got ok=%v, GmMode=%v", ok, a.GmMode)
+		}
+	})
+
+	t.Run("both Secret and GmSecret empty returns ErrNoPassword", func(t *testing.T) {
+		a := Authenticator{}
+		challenge, iterations, err := a.GenerateChallengeBytesWithIterations()
+		if err != nil {
+			t.Fatalf("GenerateChallengeBytesWithIterations failed: %v", err)
+		}
+
+		resp := computeResponse(t, []byte("any-password"), challenge, iterations)
+		ok, err := a.ValidateResponseBytes(resp)
+		if ok {
+			t.Errorf("expected ok=false when no passwords are configured")
+		}
+		if !errors.Is(err, ErrNoPassword) {
+			t.Errorf("expected ErrNoPassword, got %v", err)
+		}
+		if err == nil || err.Error() != "no password configured" {
+			t.Errorf("expected error message %q, got %v", "no password configured", err)
+		}
+	})
+
+	t.Run("common password enabled without GM password", func(t *testing.T) {
+		a := Authenticator{
+			Secret: []byte("common-secret"),
+		}
+		challenge, iterations, err := a.GenerateChallengeBytesWithIterations()
+		if err != nil {
+			t.Fatalf("GenerateChallengeBytesWithIterations failed: %v", err)
+		}
+
+		validResp := computeResponse(t, []byte("common-secret"), challenge, iterations)
+		ok, err := a.ValidateResponseBytes(validResp)
+		if err != nil || !ok || a.GmMode {
+			t.Errorf("expected ok=true, GmMode=false, err=nil; got ok=%v, GmMode=%v, err=%v", ok, a.GmMode, err)
+		}
+
+		wrongResp := computeResponse(t, []byte("wrong-secret"), challenge, iterations)
+		ok, err = a.ValidateResponseBytes(wrongResp)
+		if err != nil || ok || a.GmMode {
+			t.Errorf("expected ok=false, GmMode=false, err=nil; got ok=%v, GmMode=%v, err=%v", ok, a.GmMode, err)
+		}
+	})
 }
 
 // @[00]@| Go-GMA 5.40.0

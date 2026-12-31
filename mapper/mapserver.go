@@ -19,6 +19,7 @@ package mapper
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"strings"
@@ -912,9 +913,13 @@ func (c *ClientConnection) loginClient(ctx context.Context, done chan error, ser
 				}
 				success, err := c.Auth.ValidateResponseBytes(packet.Response)
 				if err != nil {
-					c.Logf("error trying to authenticate: %v", err)
-					done <- err
-					return
+					if errors.Is(err, auth.ErrNoPassword) {
+						c.debugf(DebugAuth, "no applicable password configured for user %q; denying login", packet.User)
+					} else {
+						c.Logf("error trying to authenticate: %v", err)
+						done <- err
+						return
+					}
 				}
 				if success {
 					c.Auth.Client = packet.Client
