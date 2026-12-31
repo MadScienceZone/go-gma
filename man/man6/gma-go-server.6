@@ -197,8 +197,10 @@ of the password file are stored in plaintext, one password per line.
 The first line is the general player password. Any client connecting with this credential
 will be admitted with any username they request other than
 .RB \*(lq GM \*(rq.
+If this line is blank, the common player password is disabled, and non-GM clients
+must authenticate using an individual username password listed on lines 3 and beyond.
 .LP
-The next line, if present, gives the privileged GM password. Any client connecting with this
+The next line, if present and non-blank, gives the privileged GM password. Any client connecting with this
 credential will be granted with game master privileges 
 under the username
 .RB \*(lq GM \*(rq.

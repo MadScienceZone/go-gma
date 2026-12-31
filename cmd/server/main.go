@@ -89,7 +89,9 @@ Usage:
 	          user1:password1
 	          user2:password2
 	          user3:password3
-	      Only the first line is required.
+	      Leave the first line blank to disable the common player password (allowing
+	      only the GM password and individual user passwords). Leave the second line
+	      blank to disable the GM password.
 
 	   -cpuprofile path
 	      Enables CPU profiling, saving sampled performance data to the named path, which can

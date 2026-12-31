@@ -90,7 +90,8 @@
 //	a := &Authenticator{Secret: commonPassword, GmSecret: gmPassword}
 //
 // where commonPassword is the password used by all clients to authenticate, and
-// gmPassword is the one used by privileged clients.
+// gmPassword is the one used by privileged clients. Either commonPassword or
+// gmPassword may be empty to disable that authentication method.
 //
 // The server then generates a unique challenge for this client's session by
 // calling
@@ -169,10 +170,15 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"math/big"
 	"os/user"
 )
+
+// ErrNoPassword is returned by ValidateResponse and ValidateResponseBytes
+// when neither a player secret nor a GM secret is configured on the Authenticator.
+var ErrNoPassword = errors.New("no password configured")
 
 //////////////////////////////////////////////////////////////////////////////////
 //     _         _   _                _   _           _
@@ -498,9 +504,11 @@ func (a *Authenticator) AcceptChallengeBytesWithIterations(challenge []byte, ite
 // matches the expected response for the previously-generated challenge.
 // (SERVER)
 //
-// If the response is not correct for the expected user's secret, we try
-// again against the GM's secret to see if the user is logging in as the GM
-// role. If so, the GmMode member of the Authenticator is set to true.
+// If Secret is non-empty, the response is checked against it first. If the
+// response is not correct for the expected user's secret (or Secret is empty),
+// we try against the GM's secret (if non-empty) to see if the user is logging
+// in as the GM role. If so, the GmMode member of the Authenticator is set to
+// true. If neither Secret nor GmSecret is configured, ErrNoPassword is returned.
 //
 // Returns true if the authentication was successful.
 func (a *Authenticator) ValidateResponse(response string) (bool, error) {
@@ -517,15 +525,17 @@ func (a *Authenticator) ValidateResponse(response string) (bool, error) {
 // (SERVER)
 func (a *Authenticator) ValidateResponseBytes(binaryResponse []byte) (bool, error) {
 	a.GmMode = false
-	if len(a.Secret) == 0 {
-		return false, fmt.Errorf("no password configured")
+	if len(a.Secret) == 0 && len(a.GmSecret) == 0 {
+		return false, ErrNoPassword
 	}
-	ourResponse, err := a.calcResponse(a.Secret)
-	if err != nil {
-		return false, fmt.Errorf("error validating client response: %v", err)
-	}
-	if bytesEqual(ourResponse, binaryResponse) {
-		return true, nil
+	if len(a.Secret) > 0 {
+		ourResponse, err := a.calcResponse(a.Secret)
+		if err != nil {
+			return false, fmt.Errorf("error validating client response: %v", err)
+		}
+		if bytesEqual(ourResponse, binaryResponse) {
+			return true, nil
+		}
 	}
 	if len(a.GmSecret) > 0 {
 		ourResponse, err := a.calcResponse(a.GmSecret)
