@@ -89,7 +89,8 @@ Usage:
 	          user1:password1
 	          user2:password2
 	          user3:password3
-	      Only the first line is required.
+	      Only the first line is required. To require individual passwords for all
+	      players, leave the first line empty and keep the GM password on the second line.
 
 	   -cpuprofile path
 	      Enables CPU profiling, saving sampled performance data to the named path, which can
