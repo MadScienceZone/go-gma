@@ -32,7 +32,7 @@
 // SUITABLE for use in most other situations where there is more sensitive information
 // to be protected.
 //
-// In this system, there are two passwords configured into the server. One is shared
+// Typically, there are two passwords configured into the server. One is shared
 // among all players, and is configured into their clients so they may automatically
 // connect to the server when playing the game. The other is for the GM's use, and
 // serves only to identify his or her clients to the system as being GM clients for
@@ -41,7 +41,8 @@
 // If desired, individual passwords may be given to some users which they can use
 // to authenticate in order to avoid confusion between players in the game.
 // This will reserve their name and prevent other players from impersonating them, since
-// their personal password will be required.
+// their personal password will be required. The shared password may be disabled
+// to require personal passwords for all players.
 //
 // While this scheme protects passwords from observation and replay in transit (but not
 // man-in-the-middle or other more sophisticated attacks unless further protections are
@@ -89,8 +90,8 @@
 //
 //	a := &Authenticator{Secret: commonPassword, GmSecret: gmPassword}
 //
-// where commonPassword is the password used by all clients to authenticate, and
-// gmPassword is the one used by privileged clients.
+// where commonPassword is the shared player password and gmPassword is the one
+// used by privileged clients. Leave commonPassword empty to disable shared logins.
 //
 // The server then generates a unique challenge for this client's session by
 // calling
@@ -498,9 +499,9 @@ func (a *Authenticator) AcceptChallengeBytesWithIterations(challenge []byte, ite
 // matches the expected response for the previously-generated challenge.
 // (SERVER)
 //
-// If the response is not correct for the expected user's secret, we try
-// again against the GM's secret to see if the user is logging in as the GM
-// role. If so, the GmMode member of the Authenticator is set to true.
+// If the user's secret is empty or the response does not match it, we try
+// the GM's secret, if configured. If it matches, the GmMode member of the
+// Authenticator is set to true.
 //
 // Returns true if the authentication was successful.
 func (a *Authenticator) ValidateResponse(response string) (bool, error) {
@@ -517,15 +518,17 @@ func (a *Authenticator) ValidateResponse(response string) (bool, error) {
 // (SERVER)
 func (a *Authenticator) ValidateResponseBytes(binaryResponse []byte) (bool, error) {
 	a.GmMode = false
-	if len(a.Secret) == 0 {
+	if len(a.Secret) == 0 && len(a.GmSecret) == 0 {
 		return false, fmt.Errorf("no password configured")
 	}
-	ourResponse, err := a.calcResponse(a.Secret)
-	if err != nil {
-		return false, fmt.Errorf("error validating client response: %v", err)
-	}
-	if bytesEqual(ourResponse, binaryResponse) {
-		return true, nil
+	if len(a.Secret) > 0 {
+		ourResponse, err := a.calcResponse(a.Secret)
+		if err != nil {
+			return false, fmt.Errorf("error validating client response: %v", err)
+		}
+		if bytesEqual(ourResponse, binaryResponse) {
+			return true, nil
+		}
 	}
 	if len(a.GmSecret) > 0 {
 		ourResponse, err := a.calcResponse(a.GmSecret)

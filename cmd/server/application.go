@@ -565,7 +565,7 @@ func (a *Application) newClientAuthenticator(user string) (*auth.Authenticator, 
 		if ok {
 			cauth.SetSecret(personalPass)
 			a.Debugf(DebugAuth, "using personal password for %s", user)
-		} else {
+		} else if len(cauth.Secret) > 0 {
 			a.Debugf(DebugAuth, "no personal password found for %s, using group password", user)
 		}
 	}
@@ -603,12 +603,13 @@ func (a *Application) refreshAuthenticator() error {
 
 	scanner := bufio.NewScanner(fp)
 	if scanner.Scan() {
-		// first line is the group password
-		a.clientAuth.groupPassword = scanner.Bytes()
-		a.Debug(DebugInit, "set group password")
+		// An empty first line disables the group password. Copy both passwords
+		// since the scanner may reuse its buffer while reading individual entries.
+		a.clientAuth.groupPassword = []byte(scanner.Text())
+		a.Debugf(DebugInit, "group password enabled=%t", len(a.clientAuth.groupPassword) > 0)
 		if scanner.Scan() {
 			// next line, if any, is the gm-specific password
-			a.clientAuth.gmPassword = scanner.Bytes()
+			a.clientAuth.gmPassword = []byte(scanner.Text())
 			a.Debug(DebugInit, "set GM password")
 
 			// following lines are <user>:<password> for individual passwords

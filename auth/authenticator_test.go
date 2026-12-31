@@ -50,6 +50,35 @@ func TestAuthenticatorRoundLimitsWithIterations(t *testing.T) {
 	}
 }
 
+func TestAuthenticatorWithoutGroupPassword(t *testing.T) {
+	gm := []byte("gm password")
+	personal := []byte("personal password")
+	a := Authenticator{Secret: []byte{}, GmSecret: gm}
+	challenge, iterations, err := a.GenerateChallengeBytesWithIterations()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	check := func(secret []byte, wantOK, wantGM bool) {
+		t.Helper()
+		client := Authenticator{Secret: secret}
+		response, err := client.AcceptChallengeBytesWithIterations(challenge, iterations)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ok, err := a.ValidateResponseBytes(response)
+		if err != nil || ok != wantOK || a.GmMode != wantGM {
+			t.Errorf("got ok=%v, GM=%v, error=%v, expected ok=%v, GM=%v", ok, a.GmMode, err, wantOK, wantGM)
+		}
+	}
+
+	check(gm, true, true)
+	check(personal, false, false)
+	a.SetSecret(personal)
+	check(personal, true, false)
+	check(gm, false, false)
+}
+
 func TestAuthenticator(t *testing.T) {
 	a := Authenticator{}
 
